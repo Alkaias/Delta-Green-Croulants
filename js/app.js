@@ -275,8 +275,8 @@ function tableau() {
   const cal = nd ? `<div class="cal"><span class="cm">${esc(nd.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</span><span class="cd">${nd.getDate()}</span><span class="cw">${esc(nd.toLocaleDateString('fr-FR', { weekday: 'long' }))} · ${esc(nd.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}</span></div>`
                  : '<div class="cal off"><span class="cm">Date</span><span class="cd">?</span><span class="cw">à fixer</span></div>';
   const mission = cur ? `<div class="hd" style="margin-bottom:4px"><h2 class="mt">${esc(cur.titre)}</h2>${statusStamp(cur.statut)}</div>${cur.periode ? `<p class="muted sm" style="margin:0 0 12px">${esc(cur.periode)}</p>` : ''}
-     ${last ? `<div class="report"><div class="rh"><span>Rapport de séance n°${last.numero}${esc(dureeTxt(last))}</span><span>${last.date ? fmtD(last.date) : ''}</span></div><div class="rb clip">${esc(last.compte_rendu)}</div></div>${last.suite ? `<div class="plan"><div class="plh">Plan de la cellule</div><div class="plb">${esc(last.suite)}</div></div>` : ''}` : '<p class="muted">Aucune séance pour l’instant.</p>'}
-     <button class="primary" data-act="openop" data-id="${cur.id}" style="margin-top:14px">Ouvrir le dossier complet</button>` : '<div class="empty">Aucune opération en cours.</div>';
+     <button class="primary" data-act="openop" data-id="${cur.id}">Ouvrir le dossier de l’opération${last ? ` · rapport n°${last.numero}` : ''} →</button>
+     ${last && last.suite ? `<div class="plan"><div class="plh">Plan de la cellule</div><div class="plb">${esc(last.suite)}</div></div>` : (last ? '' : '<p class="muted" style="margin-top:12px">Aucune séance pour l’instant.</p>')}` : '<div class="empty">Aucune opération en cours.</div>';
   const acard = a => `<button class="acard" data-act="goagent" data-id="${a.id}">${portrait(a, 'pt lg')}<span class="an"><b>${esc(a.data.name)}</b><span class="sm muted">${esc(a.data.prof)}</span>${vit(a)}</span></button>`;
   const agentsBody = me ? `${acard(me)}${team.length > 1 ? `<h4 class="subh4">Le reste de la cellule</h4><div class="mates">${team.filter(a => a.id !== me.id).map(a => `<button class="mate" data-act="goagent" data-id="${a.id}">${portrait(a, 'pt')}<span>${esc(a.data.name)}</span></button>`).join('')}</div>` : ''}`
     : (team.length ? `<div class="acards">${team.map(acard).join('')}</div>` : '<p class="muted">Aucun agent.</p>');
@@ -681,9 +681,10 @@ document.addEventListener('click', async e => {
           for (const x of liste.dossiers_perso) {
             const a = D.agents.find(y => (x.foundry_id && y.foundry_id === x.foundry_id)) || D.agents.find(y => y.data.name.toLowerCase() === String(x.agent || '').toLowerCase());
             if (!a) { manquants.push(x.agent || x.foundry_id); continue; }
-            const d = await api.creerDossier({ agent: a.id, titre: x.titre || 'Dossier', sous_titre: x.sous_titre || '', texte: x.texte || '', visible: !!x.visible, ordre: Number.isFinite(x.ordre) ? x.ordre : 0 });
-            const imgs = [];
-            for (const im of x.images || []) if (okImg(im.image)) imgs.push({ path: await api.envoyerImageDossier(d.id, dataUrlFile(im.image, im.fichier)), legende: im.legende || '' });
+            const ex = D.dossiers.find(y => y.agent === a.id && y.titre.trim().toLowerCase() === String(x.titre || 'Dossier').trim().toLowerCase());
+            const d = ex || await api.creerDossier({ agent: a.id, titre: x.titre || 'Dossier', sous_titre: x.sous_titre || '', texte: x.texte || '', visible: !!x.visible, ordre: Number.isFinite(x.ordre) ? x.ordre : 0 });
+            const imgs = ex ? (ex.images || []).map(({ url, ...i }) => i) : [], vues = new Set(imgs.map(i => i.legende));
+            for (const im of x.images || []) if (okImg(im.image) && !vues.has(im.legende || '')) imgs.push({ path: await api.envoyerImageDossier(d.id, dataUrlFile(im.image, im.fichier)), legende: im.legende || '' });
             if (imgs.length) await api.imagesDossier(d.id, imgs);
             n++;
           }

@@ -128,6 +128,7 @@ Les pièces peuvent être des images ou des enregistrements audio (mp3, ogg, m4a
     "visible": false, "images": [ { "image": "data:…", "legende": "…" } ] } ] }
 ```
 Dans les textes de dossiers personnels : `## ` en début de ligne = intertitre, `!! ` = encadré de conséquence.
+Si l'agent a déjà un dossier du même titre, l'import n'en crée pas un second : il y ajoute seulement les images manquantes (repérées par leur légende).
 
 ## 5. Convertir des fiches depuis Foundry
 
