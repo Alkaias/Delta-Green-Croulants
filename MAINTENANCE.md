@@ -76,7 +76,7 @@ recharger avec Ctrl+F5 (cache du navigateur).
 
 ## 4. Fichiers d'import (Espace MJ → Synchronisation Foundry)
 
-Le bouton « Importer » reconnaît automatiquement cinq formats JSON.
+Le bouton « Importer » reconnaît automatiquement six formats JSON.
 
 ### Fiches d'agents — une liste
 ```json
@@ -120,6 +120,15 @@ Une fiche dont le `foundry_id` existe déjà est **écrasée** (y compris les mo
 Une séance dont le numéro existe déjà est mise à jour ; une pièce dont le titre existe déjà dans l'opération n'est pas recréée.
 `suite` = « Plan de la cellule » affiché sous le dernier rapport sur le Tableau (migration 08).
 Les pièces peuvent être des images ou des enregistrements audio (mp3, ogg, m4a, wav) : lecteur intégré.
+
+### Liste à cocher du Tableau — un objet avec `checklist`
+```json
+{ "checklist": [ { "texte": "Lire le rapport n°1", "lien": { "type": "op", "titre": "La grande chasse" } },
+                 { "texte": "…", "lien": { "type": "aides", "titre": "La grande chasse" } } ] }
+```
+Remplace la liste « Avant l'activation » du groupe. Types de lien : `op` (dossier d'opération), `aides` (pièces d'une opération),
+`piece` (une pièce), `dossier` (dossier personnel du joueur, par titre). Quand une opération est en cours, la liste s'affiche
+sous la date de la prochaine séance, titrée « Avant la prochaine séance ».
 
 ### Dossiers personnels — un objet avec `dossiers_perso`
 ```json

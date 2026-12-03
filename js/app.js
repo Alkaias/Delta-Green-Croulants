@@ -214,6 +214,7 @@ function resolveLien(l) {
   const t = String(l.titre || '').trim().toLowerCase();
   if (l.type === 'op') { const o = groupOps().find(x => x.titre.trim().toLowerCase() === t); return o ? { act: 'openop', id: o.id, label: 'Lire le dossier' } : null; }
   if (l.type === 'piece') { const h = groupAides().find(x => x.titre.trim().toLowerCase() === t && (isMJ() || x.visible)); return h ? { act: 'openpiece', id: h.id, label: 'Voir la pièce' } : null; }
+  if (l.type === 'aides') { const o = groupOps().find(x => x.titre.trim().toLowerCase() === t); return o ? { act: 'openaides', id: o.id, label: 'Voir les pièces' } : null; }
   if (l.type === 'dossier') { const me = myAgent(); if (!me) return null; const d = D.dossiers.find(x => x.agent === me.id && x.titre.trim().toLowerCase() === t && (isMJ() || x.visible)); return d ? { act: 'opendossier', id: d.id, label: 'Ouvrir mon dossier' } : null; }
   return null;
 }
@@ -221,7 +222,8 @@ function lienOptions(sel) {
   const o = groupOps().map(x => ['op:' + x.titre, 'Opération : ' + x.titre]);
   const p = groupAides().map(x => ['piece:' + x.titre, 'Pièce : ' + x.titre]);
   const d = [...new Set(D.dossiers.filter(x => groupAgents().some(a => a.id === x.agent)).map(x => x.titre))].map(x => ['dossier:' + x, 'Dossier personnel : ' + x]);
-  const all = [...o, ...p, ...d]; if (sel && !all.some(x => x[0] === sel)) all.push([sel, sel.replace(/^op:/, 'Opération : ').replace(/^piece:/, 'Pièce : ').replace(/^dossier:/, 'Dossier personnel : ') + ' (introuvable pour l’instant)']);
+  const ap = groupOps().map(x => ['aides:' + x.titre, 'Pièces de l’opération : ' + x.titre]);
+  const all = [...o, ...ap, ...p, ...d]; if (sel && !all.some(x => x[0] === sel)) all.push([sel, sel.replace(/^op:/, 'Opération : ').replace(/^piece:/, 'Pièce : ').replace(/^dossier:/, 'Dossier personnel : ').replace(/^aides:/, 'Pièces de l’opération : ') + ' (introuvable pour l’instant)']);
   return `<option value="">Pas de lien</option>${all.map(([v, l]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`).join('')}`;
 }
 const parseLien = v => { if (!v) return null; const k = v.indexOf(':'); return { type: v.slice(0, k), titre: v.slice(k + 1) }; };
@@ -252,19 +254,20 @@ function filView(g) {
     : `<li class="fe"><span class="fd">${esc(e.date)}</span><span class="ft">${esc(e.texte)}${r ? ` <button class="lnk" data-act="${r.act}" data-id="${r.id}">${r.label} →</button>` : ''}</span></li>`; }).join('');
   return panel('motiv', title, `${fil.length ? `<ol class="fil">${lis}</ol>` : '<p class="muted">Rien à signaler.</p>'}${isMJ() ? '<button class="small" data-act="filadd">+ Événement</button><p class="sm muted">Les liens vers un dossier personnel mènent chaque joueur vers le sien, s’il est visible.</p>' : ''}`);
 }
-function prepView(g) {
+function prepView(g, titre) {
+  const T = titre || 'Avant l’activation';
   const items = arrOf(g.checklist);
   if (isMJ()) {
     const team = groupAgents().filter(a => a.joueur);
     const editor = items.map((it, i) => `<li class="fe ed"><input data-chk="${i}" data-cf="texte" value="${esc(it.texte)}" aria-label="Élément"><div class="row"><select data-chk="${i}" data-cf="lien" aria-label="Lien" style="flex:1 1 200px">${lienOptions(lienVal(it.lien))}</select><button class="small danger" data-act="chkdel" data-id="${i}" data-confirm>Retirer</button></div></li>`).join('');
     const grid = team.length && items.length ? `<table class="stack prep"><thead><tr><th>Agent</th>${items.map((it, i) => `<th>${i + 1}</th>`).join('')}</tr></thead><tbody>${team.map(a => { const c = D.prep[a.joueur] || []; return `<tr><td>${esc(a.data.name)}</td>${items.map(it => `<td class="n">${c.includes(itemText(it, g)) ? '<span class="ok">✔</span>' : '<span class="muted">—</span>'}</td>`).join('')}</tr>`; }).join('')}</tbody></table>` : '<p class="muted sm">Aucun joueur accrédité pour l’instant.</p>';
-    return panel('skills', 'Avant l’activation', `${grid}<h4 class="subh4">Éléments (1, 2, 3…)</h4><ol class="fil">${editor}</ol><button class="small" data-act="chkadd">+ Élément</button><p class="sm muted">« {seance} » est remplacé par la date de la prochaine séance. Si tu changes la date, la confirmation de présence est à refaire.</p>`);
+    return panel('skills', T, `${grid}<h4 class="subh4">Éléments (1, 2, 3…)</h4><ol class="fil">${editor}</ol><button class="small" data-act="chkadd">+ Élément</button><p class="sm muted">« {seance} » est remplacé par la date de la prochaine séance. Si tu changes la date, la confirmation de présence est à refaire.</p>`);
   }
   const me = myAgent(); const uid = U.preview ? (me && me.joueur) : U.uid; const c = (uid && D.prep[uid]) || [];
   const lis = items.map((it, i) => { const t = itemText(it, g), r = resolveLien(it.lien), on = c.includes(t);
     return `<li class="chk${on ? ' on' : ''}"><label><input type="checkbox" data-prep="${esc(t)}"${on ? ' checked' : ''}${U.preview ? ' disabled' : ''}><span>${esc(t)}</span></label>${r ? `<button class="lnk" data-act="${r.act}" data-id="${r.id}">${r.label} →</button>` : ''}</li>`; }).join('');
   const done = items.filter(it => c.includes(itemText(it, g))).length;
-  return panel('skills', 'Avant l’activation', items.length ? `<p class="sm muted" style="margin-top:0">${done} sur ${items.length} · le meneur voit vos réponses.</p><ul class="chks">${lis}</ul>` : '<p class="muted">Rien à préparer.</p>');
+  return panel('skills', T, items.length ? `<p class="sm muted" style="margin-top:0">${done} sur ${items.length} · le meneur voit vos réponses.</p><ul class="chks">${lis}</ul>` : '<p class="muted">Rien à préparer.</p>');
 }
 function tableau() {
   const g = groupById(G()), cur = groupOps().find(o => o.statut === 'en_cours');
@@ -283,7 +286,7 @@ function tableau() {
   return `<div class="hd"><h1 class="grp">${esc(g.nom)}${g.annee ? `<span class="yr">${esc(g.annee)}</span>` : ''}</h1></div>
   <div class="dash">
    ${cur ? panel('motiv', 'Opération en cours', mission, 'mission') : panel('key', 'Prochaine opération', sealed(g), 'mission red')}
-   ${panel('cal', 'Prochaine séance', cal + (isMJ() ? `<label for="nx" style="margin-top:14px">Modifier la date</label><input id="nx" type="datetime-local" data-in="next" value="${esc(toLocalInput(g.prochaine_seance))}">` : ''), 'calp')}
+   ${cur ? '<div class="colstack">' : ''}${panel('cal', 'Prochaine séance', cal + (isMJ() ? `<label for="nx" style="margin-top:14px">Modifier la date</label><input id="nx" type="datetime-local" data-in="next" value="${esc(toLocalInput(g.prochaine_seance))}">` : ''), 'calp')}${cur ? prepView(g, 'Avant la prochaine séance') + '</div>' : ''}
    ${cur ? '' : filView(g) + prepView(g)}
    ${panel(me ? 'person' : 'team', me ? 'Votre agent' : 'Agents de la cellule', agentsBody, 'wide')}
    ${panel('photo', 'Dernières pièces versées au dossier', recent.length ? `<div class="board"><div class="ev">${recent.map(card).join('')}</div></div>` : '<div class="empty">Aucune pour l’instant.</div>', 'wide')}
@@ -637,6 +640,7 @@ document.addEventListener('click', async e => {
     case 'agent': U.agent = id; break;
     case 'op': U.op = id; break;
     case 'openop': U.op = id; location.hash = 'operations'; return;
+    case 'openaides': U.filter = id; location.hash = 'aides'; if (U.view === 'aides') render(); return;
     case 'filter': U.filter = id; break;
     case 'lb': U.lb = id; break;
     case 'lbclose': U.lb = null; U.lbBadge = null; U.lbIll = null; U.lbDos = null; break;
@@ -690,6 +694,11 @@ document.addEventListener('click', async e => {
           }
           await reload(); toast(n + ' dossier(s) importé(s)' + (manquants.length ? ' · agents introuvables : ' + manquants.join(', ') : ''), !!manquants.length); location.hash = 'notes';
         });
+        return;
+      }
+      if (liste && !Array.isArray(liste) && Array.isArray(liste.checklist)) {
+        const gid = liste.groupe && D.groupes.some(g => g.id === liste.groupe) ? liste.groupe : G();
+        await run(async () => { await api.majGroupe(gid, { checklist: liste.checklist.map(it => ({ texte: String(it.texte || ''), ...(it.lien ? { lien: it.lien } : {}) })) }); await reload(); location.hash = 'tableau'; render(); }, 'Liste à cocher mise à jour');
         return;
       }
       if (liste && !Array.isArray(liste) && liste.complement_pour) {

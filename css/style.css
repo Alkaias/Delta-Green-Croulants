@@ -466,3 +466,4 @@ html{scroll-padding-top:120px}
 .plan{margin-top:14px;border:1.5px dashed var(--stamp);border-radius:4px;padding:10px 14px;background:var(--paper2)}
 .plan .plh{font-family:"Special Elite",monospace;color:var(--stamp);font-size:15px;margin-bottom:4px}
 .plan .plb{white-space:pre-line;font:15px/24px "Courier Prime",monospace}
+.colstack{display:grid;gap:20px;align-content:start}
