@@ -457,3 +457,12 @@ input.score{-webkit-text-fill-color:var(--mint)}
 body:has(.pvbar) .tabs{top:44px}
 html{scroll-padding-top:120px}
 .tabs{box-shadow:0 8px 14px -10px rgba(0,0,0,.8)}
+/* pièces audio et plan de la cellule */
+.audio-th{display:grid;place-items:center;gap:8px;aspect-ratio:4/3;background:#3a3d35;color:#efe3b8;font:13px "Special Elite",monospace;padding:12px}
+.audio-th .tape{width:78%;height:auto}
+.audio-lb{display:grid;gap:18px;justify-items:center;width:min(92vw,520px)}
+.audio-lb .tape{width:60%;height:auto;background:none!important}
+.audio-lb audio{width:100%}
+.plan{margin-top:14px;border:1.5px dashed var(--stamp);border-radius:4px;padding:10px 14px;background:var(--paper2)}
+.plan .plh{font-family:"Special Elite",monospace;color:var(--stamp);font-size:15px;margin-bottom:4px}
+.plan .plb{white-space:pre-line;font:15px/24px "Courier Prime",monospace}

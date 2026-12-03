@@ -46,9 +46,9 @@ recharger avec Ctrl+F5 (cache du navigateur).
 | `agents` | Fiches : `data` (JSON de la fiche), `portrait` (image en data URL), `joueur`, `foundry_id` |
 | `agents_secret` | SAN, SAN max, seuil de rupture — **MJ uniquement** |
 | `agents_badges` | Badge d'identité de chaque agent (image en data URL) |
-| `operations` / `seances` | Opérations (statut `verrouillee`, `en_cours`, `terminee`) et rapports de séance (avec durée) |
+| `operations` / `seances` | Opérations (statut `verrouillee`, `en_cours`, `terminee`) et rapports de séance (avec durée et plan de la cellule) |
 | `illustrations` | Couverture d'opération et images des rapports (fichiers dans le stockage `illustrations`) |
-| `aides` | Pièces à conviction (fichiers dans le stockage `aides`), visibles ou cachées |
+| `aides` | Pièces à conviction, images ou audio (fichiers dans le stockage `aides`), visibles ou cachées |
 | `notes_communes` / `notes_perso` | Note de groupe ; carnet privé de chaque joueur |
 | `dossiers_perso` | Interludes et pièces privées d'un agent (fichiers dans le stockage `personnel`) |
 | `preparation` | Cases cochées par chaque joueur dans « Avant l'activation » |
@@ -62,7 +62,7 @@ recharger avec Ctrl+F5 (cache du navigateur).
 ### Ordre des scripts
 - Nouvelle base : coller `schema.sql` en entier dans **SQL Editor**, puis appliquer seulement les parties
   « contenu » des migrations si l'on veut le pré-remplissage de la Cellule K (migrations 04 et 05).
-- Base existante : appliquer les migrations manquantes dans l'ordre (01 → 07). Toutes sont rejouables.
+- Base existante : appliquer les migrations manquantes dans l'ordre (01 → 08). Toutes sont rejouables.
 - Supabase affiche un avertissement « destructive operations » à cause des `drop policy if exists` :
   c'est attendu, aucune donnée n'est supprimée.
 
@@ -76,7 +76,7 @@ recharger avec Ctrl+F5 (cache du navigateur).
 
 ## 4. Fichiers d'import (Espace MJ → Synchronisation Foundry)
 
-Le bouton « Importer » reconnaît automatiquement quatre formats JSON.
+Le bouton « Importer » reconnaît automatiquement cinq formats JSON.
 
 ### Fiches d'agents — une liste
 ```json
@@ -109,6 +109,17 @@ Une fiche dont le `foundry_id` existe déjà est **écrasée** (y compris les mo
 { "illustrations_pour": "Opération FULMINATE", "groupe": "g1",
   "illustrations": [ { "seance": 2, "legende": "…", "image": "data:…" } ] }
 ```
+
+### Compléter une opération existante — un objet avec `complement_pour`
+```json
+{ "complement_pour": "La grande chasse", "statut": "en_cours",
+  "seances": [ { "numero": 1, "date": "2026-12-02", "duree": "1h49", "compte_rendu": "…", "suite": "…" } ],
+  "aides": [ { "titre": "…", "visible": true, "fichier": "temoin.mp3", "image": "data:audio/mpeg;base64,…" } ],
+  "illustrations": [ { "seance": 1, "legende": "…", "image": "data:image/webp;base64,…" } ] }
+```
+Une séance dont le numéro existe déjà est mise à jour ; une pièce dont le titre existe déjà dans l'opération n'est pas recréée.
+`suite` = « Plan de la cellule » affiché sous le dernier rapport sur le Tableau (migration 08).
+Les pièces peuvent être des images ou des enregistrements audio (mp3, ogg, m4a, wav) : lecteur intégré.
 
 ### Dossiers personnels — un objet avec `dossiers_perso`
 ```json

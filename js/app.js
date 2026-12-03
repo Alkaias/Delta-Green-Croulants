@@ -57,6 +57,9 @@ const initials = s => esc(String(s || '?').replace(/[^\p{L}\d]/gu, '').slice(0, 
 const statusStamp = s => s === 'terminee' ? '<span class="stamp dim">Classée</span>' : s === 'en_cours' ? '<span class="stamp">En cours</span>' : '<span class="stamp dim">Verrouillée</span>';
 const SIL = '<svg viewBox="0 0 80 100" aria-hidden="true"><rect width="80" height="100" fill="#7d8274"/><circle cx="40" cy="38" r="17" fill="#5d6256"/><path d="M8 100 C10 72 26 62 40 62 S70 72 72 100Z" fill="#5d6256"/></svg>';
 const okImg = u => typeof u === 'string' && (u.startsWith('data:image/') || u.startsWith('https://'));
+const okMedia = u => okImg(u) || (typeof u === 'string' && u.startsWith('data:audio/'));
+const isAudio = h => /\.(ogg|oga|opus|mp3|m4a|aac|wav|weba)$/i.test(String((h && h.image) || '').split('?')[0]);
+const TAPE = '<svg class="tape" viewBox="0 0 120 76" aria-hidden="true"><rect x="2" y="2" width="116" height="72" rx="6" fill="#2b2d28"/><rect x="12" y="10" width="96" height="30" rx="3" fill="#efe3b8"/><circle cx="38" cy="25" r="9" fill="#2b2d28"/><circle cx="82" cy="25" r="9" fill="#2b2d28"/><circle cx="38" cy="25" r="3" fill="#efe3b8"/><circle cx="82" cy="25" r="3" fill="#efe3b8"/><path d="M30 74 L38 52 H82 L90 74" fill="#45483f"/><text x="60" y="66" text-anchor="middle" font-family="Courier Prime,monospace" font-size="9" fill="#efe3b8">AUDIO</text></svg>';
 const portrait = (a, cls) => okImg(a.portrait) ? `<img class="${cls || ''}" src="${esc(a.portrait)}" alt="Portrait de ${esc(a.data.name)}">` : (cls ? `<span class="${cls}">${SIL}</span>` : SIL);
 
 let toastT;
@@ -90,7 +93,24 @@ async function importOperation(x) {
   for (const s of x.seances || []) await api.creerSeance({ operation: o.id, numero: s.numero || 1, date: s.date || null, compte_rendu: s.compte_rendu || '', ...(s.duree ? { duree: s.duree } : {}) });
   const seIds = {}; (await api.seances()).filter(s => s.operation === o.id).forEach(s => { seIds[s.numero] = s.id; });
   await importIllus(o.id, seIds, x.illustrations);
-  for (const h of x.aides || []) await api.creerAide({ groupe, operation: o.id, titre: h.titre || 'Pièce', visible: !!h.visible }, okImg(h.image) ? dataUrlFile(h.image, h.fichier) : null);
+  for (const h of x.aides || []) await api.creerAide({ groupe, operation: o.id, titre: h.titre || 'Pièce', visible: !!h.visible }, okMedia(h.image) ? dataUrlFile(h.image, h.fichier) : null);
+  return o;
+}
+async function importComplement(x) {
+  const nom = String(x.complement_pour).trim().toLowerCase();
+  const o = D.ops.find(y => y.titre.trim().toLowerCase() === nom && (!x.groupe || y.groupe === x.groupe)) || D.ops.find(y => y.titre.trim().toLowerCase() === nom);
+  if (!o) throw new Error('Opération « ' + x.complement_pour + ' » introuvable');
+  if (x.statut && ['verrouillee', 'en_cours', 'terminee'].includes(x.statut)) await api.majOp(o.id, { statut: x.statut });
+  for (const s of x.seances || []) {
+    const f = { date: s.date || null, compte_rendu: s.compte_rendu || '', ...(s.duree ? { duree: s.duree } : {}), ...(s.suite !== undefined ? { suite: s.suite } : {}) };
+    const ex = seancesOf(o.id).find(y => y.numero === (s.numero || 1));
+    if (ex) await api.majSeance(ex.id, f); else await api.creerSeance({ operation: o.id, numero: s.numero || 1, ...f });
+  }
+  const seIds = {}; (await api.seances()).filter(s => s.operation === o.id).forEach(s => { seIds[s.numero] = s.id; });
+  await importIllus(o.id, seIds, x.illustrations);
+  const deja = new Set(D.aides.filter(h => h.operation === o.id).map(h => h.titre.trim().toLowerCase()));
+  for (const h of x.aides || []) if (!deja.has(String(h.titre || '').trim().toLowerCase()))
+    await api.creerAide({ groupe: o.groupe, operation: o.id, titre: h.titre || 'Pièce', visible: !!h.visible }, okMedia(h.image) ? dataUrlFile(h.image, h.fichier) : null);
   return o;
 }
 async function badgeImage(file) {
@@ -255,7 +275,7 @@ function tableau() {
   const cal = nd ? `<div class="cal"><span class="cm">${esc(nd.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</span><span class="cd">${nd.getDate()}</span><span class="cw">${esc(nd.toLocaleDateString('fr-FR', { weekday: 'long' }))} · ${esc(nd.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}</span></div>`
                  : '<div class="cal off"><span class="cm">Date</span><span class="cd">?</span><span class="cw">à fixer</span></div>';
   const mission = cur ? `<div class="hd" style="margin-bottom:4px"><h2 class="mt">${esc(cur.titre)}</h2>${statusStamp(cur.statut)}</div>${cur.periode ? `<p class="muted sm" style="margin:0 0 12px">${esc(cur.periode)}</p>` : ''}
-     ${last ? `<div class="report"><div class="rh"><span>Rapport de séance n°${last.numero}${esc(dureeTxt(last))}</span><span>${last.date ? fmtD(last.date) : ''}</span></div><div class="rb clip">${esc(last.compte_rendu)}</div></div>` : '<p class="muted">Aucune séance pour l’instant.</p>'}
+     ${last ? `<div class="report"><div class="rh"><span>Rapport de séance n°${last.numero}${esc(dureeTxt(last))}</span><span>${last.date ? fmtD(last.date) : ''}</span></div><div class="rb clip">${esc(last.compte_rendu)}</div></div>${last.suite ? `<div class="plan"><div class="plh">Plan de la cellule</div><div class="plb">${esc(last.suite)}</div></div>` : ''}` : '<p class="muted">Aucune séance pour l’instant.</p>'}
      <button class="primary" data-act="openop" data-id="${cur.id}" style="margin-top:14px">Ouvrir le dossier complet</button>` : '<div class="empty">Aucune opération en cours.</div>';
   const acard = a => `<button class="acard" data-act="goagent" data-id="${a.id}">${portrait(a, 'pt lg')}<span class="an"><b>${esc(a.data.name)}</b><span class="sm muted">${esc(a.data.prof)}</span>${vit(a)}</span></button>`;
   const agentsBody = me ? `${acard(me)}${team.length > 1 ? `<h4 class="subh4">Le reste de la cellule</h4><div class="mates">${team.filter(a => a.id !== me.id).map(a => `<button class="mate" data-act="goagent" data-id="${a.id}">${portrait(a, 'pt')}<span>${esc(a.data.name)}</span></button>`).join('')}</div>` : ''}`
@@ -409,7 +429,8 @@ function operations() {
     ${ss.length ? ss.map(s => `<article class="report"><div class="rh ed"><span class="row">Rapport n°<input type="number" data-se="${s.id}" data-sf="numero" value="${s.numero}" aria-label="Numéro"><input class="duree" data-se="${s.id}" data-sf="duree" value="${esc(s.duree || '')}" placeholder="durée, ex. 2h15" aria-label="Durée de jeu"></span>
       <span class="row"><input type="date" data-se="${s.id}" data-sf="date" value="${esc(s.date || '')}" aria-label="Date"><button class="small danger" data-act="delseance" data-id="${s.id}" data-confirm>Supprimer</button></span></div>
       <div class="pics ed">${illusOf(o.id, s.id).map(edFig).join('')}${addIll(o.id, s.id, '+ Image')}</div>
-      <textarea class="ruled rb" data-se="${s.id}" data-sf="compte_rendu" aria-label="Compte rendu" placeholder="Ce qui s’est passé pendant la séance…">${esc(s.compte_rendu)}</textarea></article>`).join('') : '<p class="muted">Aucun rapport.</p>'}
+      <textarea class="ruled rb" data-se="${s.id}" data-sf="compte_rendu" aria-label="Compte rendu" placeholder="Ce qui s’est passé pendant la séance…">${esc(s.compte_rendu)}</textarea>
+      <label for="su-${s.id}" style="margin:10px 0 3px 14px">Plan de la cellule pour la suite (affiché sur le Tableau)</label><textarea id="su-${s.id}" class="ruled" style="margin-left:14px;width:calc(100% - 14px);min-height:90px" data-se="${s.id}" data-sf="suite" placeholder="Ce que les agents ont décidé de faire ensuite…">${esc(s.suite || '')}</textarea></article>`).join('') : '<p class="muted">Aucun rapport.</p>'}
     ${piecesHtml}</article></div>`;
 }
 
@@ -476,7 +497,7 @@ function notes() {
 /* ------------------------------------------------------------ aides */
 function card(h) {
   const r = ((h.id.charCodeAt(0) * 7 + h.id.charCodeAt(2)) % 5 - 2) * .8, op = opById(h.operation);
-  const img = h.url ? `<img src="${esc(h.url)}" alt="" loading="lazy">` : '<div class="noimg">Pas d’image</div>';
+  const img = isAudio(h) ? `<div class="audio-th">${TAPE}<span>Enregistrement</span></div>` : h.url ? `<img src="${esc(h.url)}" alt="" loading="lazy">` : '<div class="noimg">Pas d’image</div>';
   return `<button class="card${h.visible ? '' : ' lock'}" data-act="lb" data-id="${h.id}" style="--r:${r}deg"><div class="ph">${img}</div><div class="cap"><b>${esc(h.titre)}</b><br><span class="muted">${esc(op ? op.titre : 'Hors opération')}${h.visible ? '' : ' · cachée aux joueurs'}</span></div></button>`;
 }
 function aidesView() {
@@ -487,7 +508,7 @@ function aidesView() {
   if (U.filter !== 'all' && !keys.includes(U.filter)) U.filter = 'all';
   if (U.filter === 'all') {
     return `<div class="hd"><h1>Pièces à conviction</h1><span class="muted sm">${all.length} pièce${all.length > 1 ? 's' : ''} · ${keys.length} dossier${keys.length > 1 ? 's' : ''}${isMJ() ? ' · ajout depuis l’Espace MJ' : ''}</span></div>
-    ${keys.length ? `<div class="folders">${keys.map(k => { const items = inFolder(k), o = opById(k), shown = items.filter(h => h.url).slice(0, 3), hidden = items.filter(h => !h.visible).length;
+    ${keys.length ? `<div class="folders">${keys.map(k => { const items = inFolder(k), o = opById(k), shown = items.filter(h => h.url && !isAudio(h)).slice(0, 3), hidden = items.filter(h => !h.visible).length;
       return `<button class="folder" data-act="filter" data-id="${esc(k)}"><span class="ftab">${o && o.periode ? esc(o.periode.split('·')[0].trim()) : 'Dossier'}</span>
         <span class="fbody"><span class="peek">${shown.map((h, n) => `<img src="${esc(h.url)}" alt="" style="--n:${n}">`).join('')}</span>
         <span class="fname">${esc(name(k))}</span><span class="fcount">${items.length} pièce${items.length > 1 ? 's' : ''}${isMJ() && hidden ? ` · ${hidden} cachée${hidden > 1 ? 's' : ''}` : ''}</span>
@@ -527,8 +548,8 @@ function lightbox() {
   const list = groupAides().filter(h => (isMJ() || h.visible) && (U.view !== 'aides' || U.filter === 'all' || (U.filter ? h.operation === U.filter : (!h.operation || !opById(h.operation)))));
   const i = list.findIndex(h => h.id === U.lb); if (i < 0) return '';
   const h = list[i], n = list.length;
-  return `<div class="lb" role="dialog" aria-modal="true" aria-label="${esc(h.titre)}"><div class="bar"><span class="typed" style="font-size:19px">${esc(h.titre)}</span><span class="row">${h.url ? `<a class="btn small" style="border-color:#8f9b84;color:#ecebdf" href="${esc(h.url)}" target="_blank" rel="noopener">Ouvrir en grand</a>` : ''}<button data-act="lbclose">Fermer</button></span></div>
-   <div class="img">${h.url ? `<img src="${esc(h.url)}" alt="${esc(h.titre)}">` : '<div class="noimg" style="width:300px">Pas d’image</div>'}</div>
+  return `<div class="lb" role="dialog" aria-modal="true" aria-label="${esc(h.titre)}"><div class="bar"><span class="typed" style="font-size:19px">${esc(h.titre)}</span><span class="row">${h.url && !isAudio(h) ? `<a class="btn small" style="border-color:#8f9b84;color:#ecebdf" href="${esc(h.url)}" target="_blank" rel="noopener">Ouvrir en grand</a>` : ''}<button data-act="lbclose">Fermer</button></span></div>
+   <div class="img">${isAudio(h) && h.url ? `<div class="audio-lb">${TAPE}<audio controls preload="metadata" src="${esc(h.url)}"></audio></div>` : h.url ? `<img src="${esc(h.url)}" alt="${esc(h.titre)}">` : '<div class="noimg" style="width:300px">Pas d’image</div>'}</div>
    <div class="bar">${n > 1 ? `<button data-act="lb" data-id="${list[(i - 1 + n) % n].id}">← Précédente</button><span class="sm">${i + 1} / ${n}</span><button data-act="lb" data-id="${list[(i + 1) % n].id}">Suivante →</button>` : ''}</div></div>`;
 }
 
@@ -551,7 +572,7 @@ function mj() {
    <p class="sm muted">Ces valeurs ne sont jamais envoyées aux navigateurs des joueurs.</p>`;
   const aidesHtml = `<div class="mjbar"><div><label for="ah-t">Titre</label><input id="ah-t" placeholder="ex. Carte de la côte"></div>
     <div><label for="ah-o">Opération</label><select id="ah-o"><option value="">Hors opération</option>${ops.map(o => `<option value="${o.id}"${o.id === U.op ? ' selected' : ''}>${esc(o.titre)}</option>`).join('')}</select></div>
-    <div><label for="ah-f">Image</label><input id="ah-f" type="file" accept="image/*"></div>
+    <div><label for="ah-f">Image ou enregistrement audio</label><input id="ah-f" type="file" accept="image/*,audio/*"></div>
     <div style="flex:0 0 auto"><button class="primary" data-act="addaide">Ajouter</button></div></div>
    <p class="sm muted" style="margin-top:-6px">Une nouvelle pièce est cachée aux joueurs : rends-la visible au bon moment.</p>
    ${aides.length ? `<ul class="list">${aides.map(h => `<li class="row" style="padding:8px 0;justify-content:space-between"><span><b>${esc(h.titre)}</b><br><span class="sm muted">${esc((opById(h.operation) || {}).titre || 'Hors opération')}${h.visible ? ' · visible' : ' · cachée'}</span></span>
@@ -646,7 +667,7 @@ document.addEventListener('click', async e => {
       const titre = document.getElementById('ah-t').value.trim(), f = document.getElementById('ah-f').files[0];
       if (!titre) { document.getElementById('ah-t').focus(); return; }
       t.disabled = true; t.textContent = 'Envoi…';
-      await run(async () => { const file = f ? await imageFile(f, 2400, 2400, false) : null; await api.creerAide({ groupe: G(), operation: document.getElementById('ah-o').value || null, titre, visible: false }, file); await reload(); }, 'Pièce ajoutée');
+      await run(async () => { const file = f ? (f.type.startsWith('audio/') ? f : await imageFile(f, 2400, 2400, false)) : null; await api.creerAide({ groupe: G(), operation: document.getElementById('ah-o').value || null, titre, visible: false }, file); await reload(); }, 'Pièce ajoutée');
       break;
     }
     case 'toggleaide': { const h = D.aides.find(x => x.id === id); await run(async () => { await api.majAide(id, { visible: !h.visible }); await reload(); }); break; }
@@ -668,6 +689,11 @@ document.addEventListener('click', async e => {
           }
           await reload(); toast(n + ' dossier(s) importé(s)' + (manquants.length ? ' · agents introuvables : ' + manquants.join(', ') : ''), !!manquants.length); location.hash = 'notes';
         });
+        return;
+      }
+      if (liste && !Array.isArray(liste) && liste.complement_pour) {
+        t.disabled = true; t.textContent = 'Import en cours…';
+        await run(async () => { const o = await importComplement(liste); await reload(); U.op = o.id; toast('Opération complétée'); location.hash = 'operations'; });
         return;
       }
       if (liste && !Array.isArray(liste) && liste.illustrations_pour) {
