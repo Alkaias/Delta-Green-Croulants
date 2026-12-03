@@ -14,6 +14,8 @@ Rien ici ne dépend de Claude : tout tourne sur des comptes appartenant au MJ.
 
 Toute modification poussée sur `main` est en ligne en une à deux minutes. Les joueurs doivent parfois
 recharger avec Ctrl+F5 (cache du navigateur).
+Après une modification de `js/` ou `css/`, changer le numéro `?v=…` des balises dans `index.html` :
+les navigateurs chargent alors la nouvelle version sans attendre l'expiration du cache (10 minutes sur GitHub Pages).
 
 ## 2. Fichiers du dépôt
 
