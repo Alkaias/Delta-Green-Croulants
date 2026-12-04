@@ -498,17 +498,38 @@ function rollOptions(a) {
   return `<optgroup label="Compétences">${comps.map(c => `<option value="${esc(c.n)}|${c.v}">${esc(c.n)} (${c.v} %)</option>`).join('')}</optgroup>
     <optgroup label="Caractéristiques ×5">${STATS.map(k => `<option value="${k} ×5|${a.data.stats[k] * 5}">${k} ×5 (${a.data.stats[k] * 5} %)</option>`).join('')}</optgroup>`;
 }
+const fold = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const ALIAS = { rohum: 'renseignement humain', humint: 'renseignement humain', roem: 'sigint', 'premiers secours': 'premiers soins', psycho: 'psychotherapie' };
+function skillOf(a, label) {
+  let k = fold(label); k = ALIAS[k] || k;
+  const st = k.match(/^(for|con|dex|int|pou|cha)\s*[x×*]\s*5$/);
+  if (st) { const K = st[1].toUpperCase(); return { label: K + ' ×5', base: a.data.stats[K] * 5 }; }
+  const c = a.data.comps.find(c => fold(c.n) === k) || a.data.comps.find(c => fold(c.n).startsWith(k));
+  return c ? { label: c.n, base: c.v } : null;
+}
+function testTokens(text, m, a) {
+  const canRoll = a && !U.preview && !realMJ() && a.joueur === U.uid;
+  return esc(text).replace(/\[\[([^\]|]{1,60})(?:\|([+-]?\d{1,3}))?\]\]/g, (all, lbl, mod) => {
+    const label = lbl.trim(), md = +mod || 0, sk = a ? skillOf(a, label) : null;
+    const done = D.msgs.find(x => x.jet && x.jet.ref === m.id && fold(x.jet.ask) === fold(label));
+    const shown = sk ? sk.label : label, tgt = sk ? Math.max(0, Math.min(99, sk.base + md)) : null;
+    const desc = `Test de ${shown}${tgt !== null ? ` (${tgt} %)` : ''}${md ? ` [${md > 0 ? '+' : ''}${md}]` : ''}`;
+    if (done) return `<span class="ask done">${icon('stats')}${desc} : <b>${esc(done.jet.d)}</b> · ${esc(done.jet.r)}</span>`;
+    if (canRoll && sk) return `<button class="ask" data-act="rollask" data-id="${m.id}" data-ask="${esc(label)}" data-mod="${md}">${icon('stats')}Lancer : ${desc}</button>`;
+    return `<span class="ask">${icon('stats')}${desc}${!sk && a ? ' — compétence introuvable sur la fiche' : ''}</span>`;
+  });
+}
 function msgHtml(m, a) {
   const who = m.de_mj ? 'Meneur' : esc(a ? a.data.name : 'Agent');
   const j = m.jet;
   const body = j ? `<div class="jet ${j.r === 'Réussite critique' ? 'crit' : j.r === 'Échec critique' ? 'fumble' : j.r === 'Réussite' ? 'ok' : 'ko'}">
       <span class="jl">Test de ${esc(j.label)} · ${esc(j.cible)} %${j.mod ? ` (${j.mod > 0 ? '+' : ''}${esc(j.mod)})` : ''}</span><span class="jd">${esc(j.d)}</span><span class="jr">${esc(j.r)}</span></div>${m.texte ? `<div class="mb">${esc(m.texte)}</div>` : ''}`
-    : `<div class="mb">${esc(m.texte)}</div>`;
+    : `<div class="mb">${m.de_mj ? testTokens(m.texte, m, a) : esc(m.texte)}</div>`;
   return `<li class="msg ${m.de_mj ? 'from-mj' : 'from-pj'}"><div class="mh"><b>${who}</b><span>${esc(fmtDT(m.cree_le))}</span>${realMJ() && !U.preview ? `<button class="x" data-act="delmsg" data-id="${m.id}" data-confirm aria-label="Supprimer le message">×</button>` : ''}</div>${body}</li>`;
 }
 function liaisonThread(a) {
   const list = msgsOf(a.id), mine = !U.preview && (realMJ() || a.joueur === U.uid);
-  const composer = !mine ? '' : `<div class="composer"><label for="lz-${a.id}">${realMJ() ? 'Message à ' + esc(a.data.name) : 'Votre réponse au meneur'}</label>
+  const composer = !mine ? '' : `<div class="composer"><label for="lz-${a.id}">${realMJ() ? 'Message à ' + esc(a.data.name) + ' · écris [[Médecine]] ou [[ROHUM|-20]] pour un bouton de test' : 'Votre réponse au meneur'}</label>
     <textarea id="lz-${a.id}" class="ruled" data-lzdraft="${a.id}" placeholder="${realMJ() ? 'Ce que vit l’agent, les tests à faire…' : 'Ce que fait votre agent, vos choix…'}"></textarea>
     <div class="row"><button class="primary" data-act="sendmsg" data-id="${a.id}">Transmettre</button><button class="small" data-act="refreshmsg">Actualiser</button></div></div>
     ${!realMJ() ? `<div class="dice"><h4 class="subh4">Faire un test</h4><div class="row"><select id="dz-${a.id}" aria-label="Compétence" style="flex:2 1 220px">${rollOptions(a)}</select>
@@ -705,6 +726,15 @@ document.addEventListener('click', async e => {
       const { d, r } = rollDG(cible), ta = document.getElementById('lz-' + id), texte = ta ? ta.value.trim() : '';
       t.disabled = true;
       await run(async () => { await api.envoyerMessage({ agent: id, de_mj: false, texte, jet: { label, cible, mod, d, r } }); D.msgs = await api.messages(); }, `${label} : ${d} — ${r}`);
+      break;
+    }
+    case 'rollask': {
+      const m = D.msgs.find(x => x.id === id), a = m && agentById(m.agent); if (!a || a.joueur !== U.uid) return;
+      const ask = t.dataset.ask, mod = +t.dataset.mod || 0, sk = skillOf(a, ask); if (!sk) return;
+      if (D.msgs.some(x => x.jet && x.jet.ref === id && fold(x.jet.ask) === fold(ask))) return;
+      const cible = Math.max(0, Math.min(99, sk.base + mod)), { d, r } = rollDG(cible);
+      t.disabled = true;
+      await run(async () => { await api.envoyerMessage({ agent: a.id, de_mj: false, texte: '', jet: { label: sk.label, ask, ref: id, cible, mod, d, r } }); D.msgs = await api.messages(); }, `${sk.label} : ${d} — ${r}`);
       break;
     }
     case 'delmsg': await run(async () => { await api.supprMessage(id); D.msgs = await api.messages(); }, 'Message supprimé'); break;

@@ -489,3 +489,8 @@ html{scroll-padding-top:120px}
 .composer textarea{min-height:130px}
 .composer .row{margin-top:10px}
 .dice{margin-top:20px;padding-top:6px;border-top:1px dashed var(--line)}
+.ask{display:inline-flex;align-items:center;gap:8px;margin:6px 0;padding:6px 12px;min-height:40px;border:1.5px dashed #6fa588;border-radius:4px;background:rgba(111,165,136,.08);color:var(--ink);font:15px "Courier Prime",monospace;font-weight:700}
+button.ask{border-style:solid;background:#1f3a2b;cursor:pointer}
+button.ask:hover{background:#2a4d39}
+.ask.done{border-style:solid;border-color:var(--line);color:var(--muted);font-weight:400}
+.ask.done b{color:var(--ink);font-size:17px}
