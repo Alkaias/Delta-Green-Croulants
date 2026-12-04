@@ -5,7 +5,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const api = window.API_OVERRIDE || window.createApi(window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey));
 
 /* ------------------------------------------------------------ état */
-const D = { prep: {}, dossiers: [], illus: [], badges: {}, groupes: [], agents: [], secrets: {}, ops: [], seances: [], aides: [], notesC: {}, notePerso: '', profils: [] };
+const D = { msgs: [], prep: {}, dossiers: [], illus: [], badges: {}, groupes: [], agents: [], secrets: {}, ops: [], seances: [], aides: [], notesC: {}, notePerso: '', profils: [] };
 const U = { uid: null, profil: null, discord: '', state: 'loading', err: '', group: null, view: 'tableau', op: null, agent: null, lb: null, filter: 'all', lastLoad: 0, preview: null, savedGroup: null };
 const VIEWS = [['tableau', 'Tableau'], ['agents', 'Agents'], ['operations', 'Opérations'], ['notes', 'Notes'], ['aides', 'Aides de jeu']];
 const STATS = ['FOR', 'CON', 'DEX', 'INT', 'POU', 'CHA'];
@@ -140,6 +140,7 @@ async function reload() {
   const [g, a, o, s, h, n, p, il] = await Promise.all([api.groupes(), api.agents(), api.operations(), api.seances(), api.aides(), api.notesCommunes(), api.profils(), api.illustrations ? api.illustrations().catch(() => []) : []]);
   D.illus = il;
   D.dossiers = api.dossiersPerso ? await api.dossiersPerso().catch(() => []) : [];
+  D.msgs = api.messages ? await api.messages().catch(() => []) : [];
   D.prep = Object.fromEntries((api.preparations ? await api.preparations().catch(() => []) : []).map(x => [x.joueur, x.coches || []]));
   D.groupes = g; D.ops = o; D.seances = s; D.aides = h; D.profils = p;
   D.agents = a.map(x => ({ ...x, data: norm(x.data) })).sort((x, y) => x.data.name.localeCompare(y.data.name));
@@ -197,7 +198,8 @@ function header() {
 }
 function tabs() {
   const v = [...VIEWS]; if (isMJ()) v.push(['mj', 'Espace MJ']);
-  return `<nav class="tabs" aria-label="Sections">${v.map(([k, l]) => `<a href="#${k}"${k === 'mj' ? ' class="mj"' : ''}${U.view === k ? ' aria-current="page"' : ''}>${icon(TABICO[k])}${l}</a>`).join('')}</nav>`;
+  const nb = unreadTotal();
+  return `<nav class="tabs" aria-label="Sections">${v.map(([k, l]) => `<a href="#${k}"${k === 'mj' ? ' class="mj"' : ''}${U.view === k ? ' aria-current="page"' : ''}>${icon(TABICO[k])}${l}${k === 'notes' && nb ? `<span class="badge" title="Nouveaux messages">${nb}</span>` : ''}</a>`).join('')}</nav>`;
 }
 
 /* ------------------------------------------------------------ tableau */
@@ -474,7 +476,54 @@ function dossierView(d) {
       <textarea id="d-x" class="ruled tall" data-dos="${d.id}" data-df="texte">${esc(d.texte)}</textarea>`, 'brass')}
     <h2 class="subh">Aperçu</h2><div class="dtext">${richText(d.texte)}</div></article>`;
 }
+/* ------------------------------------------------------------ liaison sécurisée */
+const seenKey = id => `liaison-vu-${U.uid}-${id}`;
+const seenAt = id => { try { return localStorage.getItem(seenKey(id)) || ''; } catch (e) { return ''; } };
+const markSeen = id => { try { localStorage.setItem(seenKey(id), new Date().toISOString()); } catch (e) {} };
+const msgsOf = id => D.msgs.filter(m => m.agent === id).sort((a, b) => a.cree_le < b.cree_le ? -1 : 1);
+const unreadOf = id => { const t = seenAt(id); return msgsOf(id).filter(m => m.de_mj !== realMJ() && m.cree_le > t).length; };
+function unreadTotal() {
+  if (U.preview) return 0;
+  if (realMJ()) return groupAgents().reduce((n, a) => n + unreadOf(a.id), 0);
+  const me = myAgent(); return me ? unreadOf(me.id) : 0;
+}
+function rollDG(cible) {
+  const b = new Uint32Array(1); crypto.getRandomValues(b); const d = (b[0] % 100) + 1;
+  const ok = d <= cible, dbl = d < 100 && d % 11 === 0;
+  const r = d === 1 || (ok && dbl) ? 'Réussite critique' : d === 100 || (!ok && dbl) ? 'Échec critique' : ok ? 'Réussite' : 'Échec';
+  return { d, r };
+}
+function rollOptions(a) {
+  const comps = [...a.data.comps].filter(c => c.n).sort((x, y) => x.n.localeCompare(y.n));
+  return `<optgroup label="Compétences">${comps.map(c => `<option value="${esc(c.n)}|${c.v}">${esc(c.n)} (${c.v} %)</option>`).join('')}</optgroup>
+    <optgroup label="Caractéristiques ×5">${STATS.map(k => `<option value="${k} ×5|${a.data.stats[k] * 5}">${k} ×5 (${a.data.stats[k] * 5} %)</option>`).join('')}</optgroup>`;
+}
+function msgHtml(m, a) {
+  const who = m.de_mj ? 'Meneur' : esc(a ? a.data.name : 'Agent');
+  const j = m.jet;
+  const body = j ? `<div class="jet ${j.r === 'Réussite critique' ? 'crit' : j.r === 'Échec critique' ? 'fumble' : j.r === 'Réussite' ? 'ok' : 'ko'}">
+      <span class="jl">Test de ${esc(j.label)} · ${esc(j.cible)} %${j.mod ? ` (${j.mod > 0 ? '+' : ''}${esc(j.mod)})` : ''}</span><span class="jd">${esc(j.d)}</span><span class="jr">${esc(j.r)}</span></div>${m.texte ? `<div class="mb">${esc(m.texte)}</div>` : ''}`
+    : `<div class="mb">${esc(m.texte)}</div>`;
+  return `<li class="msg ${m.de_mj ? 'from-mj' : 'from-pj'}"><div class="mh"><b>${who}</b><span>${esc(fmtDT(m.cree_le))}</span>${realMJ() && !U.preview ? `<button class="x" data-act="delmsg" data-id="${m.id}" data-confirm aria-label="Supprimer le message">×</button>` : ''}</div>${body}</li>`;
+}
+function liaisonThread(a) {
+  const list = msgsOf(a.id), mine = !U.preview && (realMJ() || a.joueur === U.uid);
+  const composer = !mine ? '' : `<div class="composer"><label for="lz-${a.id}">${realMJ() ? 'Message à ' + esc(a.data.name) : 'Votre réponse au meneur'}</label>
+    <textarea id="lz-${a.id}" class="ruled" data-lzdraft="${a.id}" placeholder="${realMJ() ? 'Ce que vit l’agent, les tests à faire…' : 'Ce que fait votre agent, vos choix…'}"></textarea>
+    <div class="row"><button class="primary" data-act="sendmsg" data-id="${a.id}">Transmettre</button><button class="small" data-act="refreshmsg">Actualiser</button></div></div>
+    ${!realMJ() ? `<div class="dice"><h4 class="subh4">Faire un test</h4><div class="row"><select id="dz-${a.id}" aria-label="Compétence" style="flex:2 1 220px">${rollOptions(a)}</select>
+      <select id="dm-${a.id}" aria-label="Modificateur" style="flex:0 1 120px">${[-40, -20, 0, 20, 40].map(v => `<option value="${v}"${v === 0 ? ' selected' : ''}>${v > 0 ? '+' : ''}${v} %</option>`).join('')}</select>
+      <button class="primary" data-act="rollmsg" data-id="${a.id}">Lancer le D100</button></div><p class="sm muted">Le résultat est envoyé directement au meneur. Ajoutez le modificateur seulement s’il vous l’a annoncé.</p></div>` : ''}`;
+  return `<ol class="thread">${list.length ? list.map(m => msgHtml(m, a)).join('') : '<li class="muted sm">Aucune transmission pour l’instant.</li>'}</ol>${composer}`;
+}
+function liaisonView(a) {
+  markSeen(a.id);
+  return `<nav class="crumbs"><button class="small" data-act="liaison" data-id="">← Retour aux notes</button><span class="muted">Liaison sécurisée</span></nav>
+   <div class="hd"><h1 class="row">${portrait(a, 'pt')}${esc(a.data.name)}</h1><span class="muted sm">${esc(playerOf(a) || 'pas de joueur')}</span></div>
+   ${panel('key', 'Liaison sécurisée', liaisonThread(a), 'wide red')}`;
+}
 function notes() {
+  if (U.liaison) { const a = agentById(U.liaison); if (a && realMJ() && !U.preview) return liaisonView(a); U.liaison = null; }
   if (U.dossier) { const d = D.dossiers.find(x => x.id === U.dossier); if (d && (isMJ() || d.visible)) return dossierView(d); U.dossier = null; }
   const c = D.notesC[G()] || { texte: '', modifie_par: '', modifie_le: null };
   const commune = `<p class="sm muted" id="cby" style="margin-top:0">${c.modifie_par ? `Dernière modification : ${esc(c.modifie_par)}, ${esc(fmtDT(c.modifie_le))}` : 'Vide pour l’instant.'}</p>
@@ -485,13 +534,17 @@ function notes() {
     : `<p class="sm muted" style="margin-top:0">Privé : personne d’autre ne le voit sur le site.</p><textarea class="ruled tall" data-note="perso" aria-label="Note personnelle" placeholder="Vos soupçons, vos secrets…">${esc(D.notePerso)}</textarea>`;
   let dos;
   if (isMJ()) {
-    dos = groupAgents().map(a => { const l = dossiersOf(a.id); return `<div class="dagent"><div class="hd" style="margin-bottom:10px"><span class="row">${portrait(a, 'pt')}<b>${esc(a.data.name)}</b><span class="sm muted">${esc(playerOf(a) || 'pas de joueur')}</span></span><button class="small" data-act="newdossier" data-id="${a.id}">+ Nouveau dossier</button></div>
+    dos = groupAgents().map(a => { const l = dossiersOf(a.id); return `<div class="dagent"><div class="hd" style="margin-bottom:10px"><span class="row">${portrait(a, 'pt')}<b>${esc(a.data.name)}</b><span class="sm muted">${esc(playerOf(a) || 'pas de joueur')}</span></span><span class="row"><button class="small" data-act="liaison" data-id="${a.id}">Liaison${unreadOf(a.id) ? ` <span class="badge">${unreadOf(a.id)}</span>` : ''}</button><button class="small" data-act="newdossier" data-id="${a.id}">+ Nouveau dossier</button></span></div>
       ${l.length ? `<div class="folders">${l.map(dfolder).join('')}</div>` : '<p class="muted sm">Aucun dossier.</p>'}</div>`; }).join('') || '<p class="muted">Aucun agent dans ce groupe.</p>';
   } else {
     const me = myAgent(), l = me ? dossiersOf(me.id) : [];
     dos = l.length ? `<div class="folders">${l.map(dfolder).join('')}</div>` : '<div class="empty">Rien pour l’instant. Le meneur y déposera les épisodes de la vie de votre agent entre les opérations.</div>';
   }
+  const meA = !isMJ() && myAgent();
+  const liaison = meA && (msgsOf(meA.id).length || U.preview) ? panel('key', 'Liaison sécurisée avec le meneur', '<p class="sm muted" style="margin-top:0">Fil privé entre vous et le meneur, pour jouer à distance. Personne d’autre n’y a accès.</p>' + liaisonThread(meA), 'wide red') : '';
+  if (meA && !U.preview) markSeen(meA.id);
   return `<div class="hd"><h1>Notes</h1></div><div class="sheetgrid">
+   ${liaison}
    ${panel('team', 'Note de la cellule', commune)}
    ${panel('key', isMJ() ? 'Carnets des joueurs' : 'Mon carnet', perso, 'brass')}
    ${panel('bio', isMJ() ? 'Dossiers personnels des agents' : 'Mon dossier personnel', (isMJ() ? '<p class="sm muted" style="margin-top:0">Interludes, vie quotidienne, pièces privées. Chaque joueur ne voit que les dossiers visibles de son agent.</p>' : '<p class="sm muted" style="margin-top:0">Ce que vit votre agent entre deux opérations. Vous seul y avez accès.</p>') + dos, 'wide')}</div>`;
@@ -601,13 +654,14 @@ function mj() {
 function render() {
   if (U.state !== 'app') { app.innerHTML = outside(); return; }
   const v = { tableau, agents, operations, notes, aides: aidesView, mj }[U.view] || tableau;
-  app.innerHTML = header() + tabs() + `<main class="sheet">${v()}</main><p class="foot">Archives des cellules · les fiches s’enregistrent automatiquement.</p>` + lightbox();
+  const body = v();
+  app.innerHTML = header() + tabs() + `<main class="sheet">${body}</main><p class="foot">Archives des cellules · les fiches s’enregistrent automatiquement.</p>` + lightbox();
 }
 function route() {
   const h = location.hash.slice(1);
   const ok = VIEWS.some(v => v[0] === h) || (h === 'mj' && isMJ());
   const prev = U.view;
-  U.view = ok ? h : 'tableau'; if (prev !== U.view) window.scrollTo(0, 0); U.lb = U.pendingLb || null; U.pendingLb = null; U.lbBadge = null; U.lbIll = null; U.lbDos = null; if (U.view !== 'notes') U.dossier = null; render();
+  U.view = ok ? h : 'tableau'; if (prev !== U.view) window.scrollTo(0, 0); U.lb = U.pendingLb || null; U.pendingLb = null; U.lbBadge = null; U.lbIll = null; U.lbDos = null; if (U.view !== 'notes') { U.dossier = null; U.liaison = null; } render();
 }
 window.addEventListener('hashchange', route);
 
@@ -636,6 +690,24 @@ document.addEventListener('click', async e => {
     case 'fildel': { const g = groupById(G()); g.fil = arrOf(g.fil).filter((_, i) => i !== +id); await run(() => api.majGroupe(g.id, { fil: g.fil }), 'Événement retiré'); break; }
     case 'chkadd': { const g = groupById(G()); g.checklist = [...arrOf(g.checklist), { texte: '' }]; await run(() => api.majGroupe(g.id, { checklist: g.checklist })); break; }
     case 'chkdel': { const g = groupById(G()); g.checklist = arrOf(g.checklist).filter((_, i) => i !== +id); await run(() => api.majGroupe(g.id, { checklist: g.checklist }), 'Élément retiré'); break; }
+    case 'liaison': U.liaison = id || null; window.scrollTo(0, 0); break;
+    case 'refreshmsg': await run(async () => { D.msgs = await api.messages(); }); break;
+    case 'sendmsg': {
+      const ta = document.getElementById('lz-' + id), texte = ta ? ta.value.trim() : '';
+      if (!texte) { if (ta) ta.focus(); return; }
+      t.disabled = true;
+      await run(async () => { await api.envoyerMessage({ agent: id, de_mj: realMJ(), texte }); D.msgs = await api.messages(); }, 'Transmis');
+      break;
+    }
+    case 'rollmsg': {
+      const sel = document.getElementById('dz-' + id), mod = +(document.getElementById('dm-' + id) || {}).value || 0;
+      if (!sel) return; const [label, v] = sel.value.split('|'), base = +v || 0, cible = Math.max(0, Math.min(99, base + mod));
+      const { d, r } = rollDG(cible), ta = document.getElementById('lz-' + id), texte = ta ? ta.value.trim() : '';
+      t.disabled = true;
+      await run(async () => { await api.envoyerMessage({ agent: id, de_mj: false, texte, jet: { label, cible, mod, d, r } }); D.msgs = await api.messages(); }, `${label} : ${d} — ${r}`);
+      break;
+    }
+    case 'delmsg': await run(async () => { await api.supprMessage(id); D.msgs = await api.messages(); }, 'Message supprimé'); break;
     case 'goagent': U.agent = id; location.hash = 'agents'; return;
     case 'agent': U.agent = id; break;
     case 'op': U.op = id; break;
@@ -820,6 +892,15 @@ document.addEventListener('keydown', e => {
     if (btn) { if (btn.dataset.act === 'dimg') U.lbDos = +btn.dataset.id; else if (U.lbIll) U.lbIll = btn.dataset.id; else U.lb = btn.dataset.id; render(); }
   }
 });
+setInterval(async () => {
+  if (U.state !== 'app' || document.visibilityState !== 'visible' || !api.messages) return;
+  try {
+    const m = await api.messages(); if (m.length === D.msgs.length && (m[m.length - 1] || {}).id === (D.msgs[D.msgs.length - 1] || {}).id) return;
+    D.msgs = m; const f = document.activeElement;
+    if (f && f.matches('textarea, input, select') && (f.value || '').trim()) { const nav = document.querySelector('.tabs'); if (nav) nav.outerHTML = tabs(); return; }
+    render();
+  } catch (e) {}
+}, 30000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && U.state === 'app' && Date.now() - U.lastLoad > 60000 && !Object.keys(timers).length)
     reload().then(render).catch(() => {});

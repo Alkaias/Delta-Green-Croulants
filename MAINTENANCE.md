@@ -54,6 +54,7 @@ les navigateurs chargent alors la nouvelle version sans attendre l'expiration du
 | `notes_communes` / `notes_perso` | Note de groupe ; carnet privé de chaque joueur |
 | `dossiers_perso` | Interludes et pièces privées d'un agent (fichiers dans le stockage `personnel`) |
 | `preparation` | Cases cochées par chaque joueur dans « Avant l'activation » |
+| `messages_prives` | Liaison sécurisée MJ ↔ joueur, un fil par agent (messages et jets de D100) ; lisible par le MJ et le seul joueur de l'agent |
 
 ### Règles d'accès (appliquées par la base, pas par la page)
 - Le **premier** compte qui se connecte devient MJ ; les suivants sont « en attente » jusqu'à accréditation.

@@ -117,6 +117,10 @@ window.createApi = function (sb) {
     async preparations() { return ok(await sb.from('preparation').select('*')); },
     async sauverPreparation(uid, coches) { ok(await sb.from('preparation').upsert({ joueur: uid, coches, modifie_le: now() })); },
 
+    async messages() { return ok(await sb.from('messages_prives').select('*').order('cree_le')); },
+    async envoyerMessage(f) { return ok(await sb.from('messages_prives').insert(f).select().single()); },
+    async supprMessage(id) { ok(await sb.from('messages_prives').delete().eq('id', id)); },
+
     async notesCommunes() { return ok(await sb.from('notes_communes').select('*')); },
     async sauverNoteCommune(groupe, texte, par) {
       ok(await sb.from('notes_communes').upsert({ groupe, texte, modifie_par: par, modifie_le: now() }));

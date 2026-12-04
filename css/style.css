@@ -467,3 +467,25 @@ html{scroll-padding-top:120px}
 .plan .plh{font-family:"Special Elite",monospace;color:var(--stamp);font-size:15px;margin-bottom:4px}
 .plan .plb{white-space:pre-line;font:15px/24px "Courier Prime",monospace}
 .colstack{display:grid;gap:20px;align-content:start}
+
+/* ===================== liaison sécurisée ===================== */
+.tabs a .badge{margin-left:6px;font-size:11px;min-width:20px;height:20px}
+.thread{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:14px}
+.msg{max-width:min(720px,92%);padding:10px 14px 12px;border-radius:4px;border:1px solid var(--line);background:var(--paper2)}
+.msg.from-mj{justify-self:start;border-left:4px solid var(--stamp);font-family:"Courier Prime",monospace}
+.msg.from-pj{justify-self:end;border-right:4px solid #6fa588;background:#16231b}
+.msg .mh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:13px;color:var(--muted);margin-bottom:6px}
+.msg .mh b{color:var(--ink);font-family:"Special Elite",monospace;font-weight:400;font-size:15px}
+.msg .mh .x{margin-left:auto}
+.msg .mb{white-space:pre-line;line-height:1.6}
+.jet{display:grid;grid-template-columns:1fr auto;gap:2px 16px;align-items:center;padding:8px 12px;border-radius:4px;background:#0c130f;border:1.5px solid var(--line);margin-bottom:6px}
+.jet .jl{font-size:14px;color:var(--muted)}
+.jet .jd{grid-row:span 2;font:40px/1 "Special Elite",monospace;color:var(--ink)}
+.jet .jr{font:18px "Special Elite",monospace}
+.jet.ok{border-color:#3f6b52}.jet.ok .jr{color:#6fd39a}
+.jet.crit{border-color:#6fd39a;box-shadow:0 0 14px rgba(111,211,154,.25)}.jet.crit .jr{color:#8ff0b8}
+.jet.ko{border-color:#6b1d17}.jet.ko .jr{color:#ff8a7f}
+.jet.fumble{border-color:var(--stamp);box-shadow:0 0 14px rgba(255,107,94,.3)}.jet.fumble .jr{color:var(--stamp)}
+.composer textarea{min-height:130px}
+.composer .row{margin-top:10px}
+.dice{margin-top:20px;padding-top:6px;border-top:1px dashed var(--line)}
