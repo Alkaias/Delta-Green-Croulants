@@ -494,3 +494,5 @@ button.ask{border-style:solid;background:#1f3a2b;cursor:pointer}
 button.ask:hover{background:#2a4d39}
 .ask.done{border-style:solid;border-color:var(--line);color:var(--muted);font-weight:400}
 .ask.done b{color:var(--ink);font-size:17px}
+.thread .jet.hid { border-color: rgba(200,200,180,.35); }
+.thread .jet.hid .jr { color: var(--muted, #9aa); font-style: italic; }
